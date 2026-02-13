@@ -1,0 +1,1 @@
+ALTER DATABASE posys_db SET timezone TO 'UTC';

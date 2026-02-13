@@ -1,0 +1,76 @@
+name: Deploy Application
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Java
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Build project
+        run: mvn -Pprod clean install -DskipTests
+
+      - name: Login Docker Hub
+        run: docker login -u ${{secrets.DOCKER_USERNAME}} -p ${{secrets.DOCKER_PASSWORD}}
+
+      - name: Build docker image
+        run: docker build -t rodrigofbm/posys-api .
+
+      - name: Push docker image
+        run: docker push rodrigofbm/posys-api
+
+  deploy:
+    needs: build
+    runs-on: self-hosted
+    steps:
+      - name: Login Docker Hub
+        run: docker login -u ${{secrets.DOCKER_USERNAME}} -p ${{secrets.DOCKER_PASSWORD}}
+
+      - name: Stop old container
+        run: docker stop posys-api
+
+      - name: Remove old container
+        run: docker rm posys-api
+
+      - name: Remove old image
+        run: docker image rm -f rodrigofbm/posys-api
+
+      - name: Pull image from docker hub
+        run: docker pull rodrigofbm/posys-api:latest
+
+      - name: Run docker container
+        run: |
+          docker run -d -p 8080:8080 \
+            -e DATABASE_URL='${{secrets.DATABASE_URL}}' \
+            -e DATABASE_USER=${{secrets.DATABASE_USER}} \
+            -e DATABASE_PASSWORD='${{secrets.DATABASE_PASSWORD}}' \
+            -e MULTIPART_MAX_FILE_SIZE=${{secrets.MULTIPART_MAX_FILE_SIZE}} \
+            -e EMAIL_SENDER='${{secrets.EMAIL_SENDER}}' \
+            -e EMAIL_TYPE=${{secrets.EMAIL_TYPE}} \
+            -e WEB_CONFIG_ALLOWED_ORIGIN=${{secrets.WEB_CONFIG_ALLOWED_ORIGIN}} \
+            -e JWT_SECRET=${{secrets.JWT_SECRET}} \
+            -e STORAGE_TYPE=${{secrets.STORAGE_TYPE}} \
+            -e STORAGE_LOCAL_DIRECTORY='${{secrets.STORAGE_LOCAL_DIRECTORY}}' \
+            -e AWS_S3_ACCESS_KEY='${{secrets.AWS_S3_ACCESS_KEY}}' \
+            -e AWS_S3_ACCESS_KEY_SECRET='${{secrets.AWS_S3_ACCESS_KEY_SECRET}}' \
+            -e AWS_S3_BUCKET_NAME='${{secrets.AWS_S3_BUCKET_NAME}}' \
+            -e AWS_S3_FOLDER=${{secrets.AWS_S3_FOLDER}} \
+            -e AWS_S3_REGION='${{secrets.AWS_S3_REGION}}' \
+            -e AWS_MAIL_HOST='${{secrets.AWS_MAIL_HOST}}' \
+            -e AWS_MAIL_PORT=${{secrets.AWS_MAIL_PORT}} \
+            -e AWS_MAIL_USERNAME='${{secrets.AWS_MAIL_USERNAME}}' \
+            -e AWS_MAIL_PASSWORD='${{secrets.AWS_MAIL_PASSWORD}}' \
+            -e MERCADO_PAGO_ACCESS_TOKEN='${{secrets.MERCADO_PAGO_ACCESS_TOKEN}}' \
+            -e MERCADO_PAGO_WEBHOOK_SECRET='${{secrets.MERCADO_PAGO_WEBHOOK_SECRET}}' \
+            --name posys-api rodrigofbm/posys-api
